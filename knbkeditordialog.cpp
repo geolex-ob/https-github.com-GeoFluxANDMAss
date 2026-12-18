@@ -10,7 +10,6 @@
 #include <QDir>
 #include <QCoreApplication>
 #include <QMessageBox>
-#include <QStringConverter>
 #include <cmath>
 
 static const double STEEL_DENSITY_KG_M3 = 7850.0;
@@ -166,7 +165,7 @@ void KNBKEditorDialog::loadCSV()
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return;
 
     QTextStream in(&file);
-    in.setEncoding(QStringConverter::Utf8);
+    in.setCodec("UTF-8");
 
     QStringList allLines;
     while (!in.atEnd()) allLines << in.readLine();
@@ -265,7 +264,7 @@ void KNBKEditorDialog::saveCSV()
     }
 
     QTextStream out(&file);
-    out.setEncoding(QStringConverter::Utf8);
+    out.setCodec("UTF-8");
 
     QStringList headers;
     for (int col = 0; col < m_table->columnCount(); ++col) {

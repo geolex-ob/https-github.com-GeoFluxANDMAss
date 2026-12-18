@@ -149,7 +149,8 @@ double IPTTab::getInfoDouble(const QString &key, double def) const
 {
     if (!m_infoValues.contains(key)) return def;
     bool ok = false;
-    double v = m_infoValues[key].replace(",", ".").toDouble(&ok);
+    QString s = m_infoValues.value(key);
+    double v = s.replace(",", ".").toDouble(&ok);
     return ok ? v : def;
 }
 

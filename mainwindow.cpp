@@ -19,7 +19,6 @@
 #include <QMessageBox>
 #include <QMenuBar>
 #include <QStatusBar>
-#include <QStringConverter>
 #include <QSettings>
 #include <QCloseEvent>
 #include <QLineEdit>
@@ -115,7 +114,7 @@ void MainWindow::saveInfoCsv()
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) return;
 
     QTextStream out(&file);
-    out.setEncoding(QStringConverter::Utf8);
+    out.setCodec("UTF-8");
 
     const QStringList keys = {
         "Производительность, л/сек:",
@@ -143,7 +142,7 @@ void MainWindow::loadInfoCsv()
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return;
 
     QTextStream in(&file);
-    in.setEncoding(QStringConverter::Utf8);
+    in.setCodec("UTF-8");
 
     while (!in.atEnd()) {
         const QString line = in.readLine();
@@ -279,13 +278,13 @@ bool MainWindow::loadKNBKLayout()
         QString code = settings.value("code").toString();
         bool toBottom = false;
         bool singleToBottom = false;
-        while (code.endsWith(QChar(u'✔')) || code.endsWith(QChar(u'◉')) || code.endsWith(QLatin1Char(' '))) {
-            if (code.endsWith(QChar(u'◉'))) { singleToBottom = true; toBottom = true; }
-            else if (code.endsWith(QChar(u'✔'))) { toBottom = true; }
+        while (code.endsWith(QChar(0x2714)) || code.endsWith(QChar(0x25C9)) || code.endsWith(QLatin1Char(' '))) {
+            if (code.endsWith(QChar(0x25C9))) { singleToBottom = true; toBottom = true; }
+            else if (code.endsWith(QChar(0x2714))) { toBottom = true; }
             code.chop(1);
         }
 
-        QStringList fields(9);
+        QStringList fields = {"", "", "", "", "", "", "", "", ""};
         fields[0] = code;
         for (int col = 1; col <= 5; ++col) fields[col] = settings.value(QString("c%1").arg(col)).toString();
         fields[6] = mode;
@@ -358,7 +357,7 @@ bool MainWindow::loadKNBKLayoutFromCsv(const QString &filePath)
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return false;
 
     QTextStream in(&file);
-    in.setEncoding(QStringConverter::Utf8);
+    in.setCodec("UTF-8");
 
     QStringList allLines;
     while (!in.atEnd()) allLines << in.readLine();
@@ -385,9 +384,9 @@ bool MainWindow::loadKNBKLayoutFromCsv(const QString &filePath)
         QString code = fields[0];
         bool toBottom = false;
         bool singleToBottom = false;
-        while (code.endsWith(QChar(u'✔')) || code.endsWith(QChar(u'◉')) || code.endsWith(QLatin1Char(' '))) {
-            if (code.endsWith(QChar(u'◉'))) { singleToBottom = true; toBottom = true; }
-            else if (code.endsWith(QChar(u'✔'))) { toBottom = true; }
+        while (code.endsWith(QChar(0x2714)) || code.endsWith(QChar(0x25C9)) || code.endsWith(QLatin1Char(' '))) {
+            if (code.endsWith(QChar(0x25C9))) { singleToBottom = true; toBottom = true; }
+            else if (code.endsWith(QChar(0x2714))) { toBottom = true; }
             code.chop(1);
         }
         fields[0] = code;
@@ -538,8 +537,8 @@ void MainWindow::setupUI()
     resGrid->setColumnStretch(1, 1);
 
     QStringList resLabels = {
-        "Вес инструмента в растворе с таль блока, т:",
-        "Вес инструмента в р-ре с квадратом, т:",
+        "Вес инструмента в БР с тальблоком, т:",
+        "Вес инструмента в БР с квадратом, т:",
         "Вес инструмента в воздухе, т:",
         "Объем инструмента, куб.м:",
         "Объем скважины до гл. спуска, куб.м:",
@@ -988,7 +987,7 @@ void MainWindow::saveCSV(const QString &filePath, QTableWidget *table)
     }
 
     QTextStream out(&file);
-    out.setEncoding(QStringConverter::Utf8);
+    out.setCodec("UTF-8");
 
     QStringList headers;
     for (int col = 0; col < table->columnCount(); ++col)
@@ -1024,7 +1023,7 @@ void MainWindow::loadCSV(const QString &filePath, QTableWidget *table)
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return;
 
     QTextStream in(&file);
-    in.setEncoding(QStringConverter::Utf8);
+    in.setCodec("UTF-8");
 
     QStringList allLines;
     while (!in.atEnd()) allLines << in.readLine();
@@ -1097,7 +1096,7 @@ void MainWindow::loadKNBKReference()
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return;
 
     QTextStream in(&file);
-    in.setEncoding(QStringConverter::Utf8);
+    in.setCodec("UTF-8");
 
     int colCode = 0, colLength = 1, colOuterD = 2, colInnerD = 3, colMass = 4, colVol = 5;
     bool headerParsed = false;
