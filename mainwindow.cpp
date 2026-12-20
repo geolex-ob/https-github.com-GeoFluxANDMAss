@@ -25,6 +25,7 @@
 #include <QTextCharFormat>
 #include <QMenu>
 #include <QCheckBox>
+#include <QFontMetrics>
 #include <cmath>
 #include <algorithm>
 
@@ -66,7 +67,8 @@ static double effectiveSteelDensity(double mass_kg_m, double vol_l_m)
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
     setWindowTitle("Расчеты ГТИ");
-    resize(1200, 800);
+    resize(1280, 820);
+    setMinimumSize(1024, 620);
 
     auto *fileMenu = menuBar()->addMenu("Файл");
     fileMenu->addAction("Сохранить конструкцию", this, &MainWindow::saveConstruction);
@@ -80,7 +82,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 
     auto *helpMenu = menuBar()->addMenu("Справка");
     helpMenu->addAction("О программе", [this](){
-        QMessageBox::about(this, "О программе", "Расчеты ГТИ.\nhttps://github.com/geolex-ob/https-github.com-GeoFluxANDMAss\nВерсия 0.2.1");
+        QMessageBox::about(this, "О программе", "Расчеты ГТИ.\nhttps://github.com/geolex-ob/https-github.com-GeoFluxANDMAss\nВерсия 0.2.2");
     });
 
     statusBar()->showMessage("Готово");
@@ -123,7 +125,11 @@ void MainWindow::saveInfoCsv()
         "Коэфф. кавернозности:",
         "Глубина спуска, м:",
         "Диаметр долота, мм:",
-        "Плотность, г/см3:"
+        "Плотность, г/см3:",
+        "Угол наклона, град:",
+        "Коэфф. трения:",
+        "Обороты вращения, об/мин:",
+        "Скорость подъёма/спуска, м/мин:"
     };
     for (const QString &k : keys) {
         if (m_infoInputs.contains(k)) {
@@ -439,34 +445,58 @@ void MainWindow::setupUI()
     auto *topLayout = new QHBoxLayout();
 
     auto *infoGroup = new QGroupBox("Информация", central);
-    auto *infoLayout = new QFormLayout(infoGroup);
-    infoLayout->setSpacing(10);
+    auto *infoGrid = new QGridLayout(infoGroup);
+    infoGrid->setContentsMargins(8, 6, 8, 6);
+    infoGrid->setHorizontalSpacing(8);
+    infoGrid->setVerticalSpacing(4);
+    infoGrid->setColumnStretch(1, 1);
+    infoGrid->setColumnStretch(3, 1);
 
-    auto addInfoField = [&](const QString &label, const QString &defaultValue = "") {
+    // Ширина полей: не менее 8 цифр + рамка/отступы QLineEdit
+#if QT_VERSION >= QT_VERSION_CHECK(5, 11, 0)
+    const int infoMinW = qMax(90, infoGroup->fontMetrics().horizontalAdvance(QLatin1String("00000000")) + 22);
+#else
+    const int infoMinW = qMax(90, infoGroup->fontMetrics().width(QLatin1String("00000000")) + 22);
+#endif
+
+    // Два столбца пар «подпись — поле», заполнение построчно
+    int infoCell = 0;
+    auto addInfoField = [&](const QString &label, const QString &defaultValue) {
         auto *le = new QLineEdit(defaultValue);
+        le->setMinimumWidth(infoMinW);
+        le->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         m_infoInputs[label] = le;
-        infoLayout->addRow(label, le);
+        const int r = infoCell / 2;
+        const int c = (infoCell % 2) * 2;
+        infoGrid->addWidget(new QLabel(label, infoGroup), r, c);
+        infoGrid->addWidget(le, r, c + 1);
+        ++infoCell;
         return le;
     };
 
     addInfoField("Производительность, л/сек:", "1.0");
-
-    // Галочка «Обратная промывка» — под полем производительности насоса.
-    m_reverseCirculationCheck = new QCheckBox("Обратная промывка", infoGroup);
-    m_reverseCirculationCheck->setToolTip(
-        "При обратной промывке раствор идёт вниз по затрубному пространству,\n"
-        "а вверх — по трубам. Время выхода газа считается по объёму труб.");
-    infoLayout->addRow(QString(), m_reverseCirculationCheck);
-    connect(m_reverseCirculationCheck, &QCheckBox::toggled,
-            this, [this](bool){ saveReverseCirculation(); saveInfoCsv(); });
-
     addInfoField("Вес тальблока, т:", "0.0");
     addInfoField("Вес квадрата, т:", "0.0");
     addInfoField("Коэфф. кавернозности:", "1.0");
     connect(addInfoField("Глубина спуска, м:", "0.0"), &QLineEdit::textEdited,
-            this, [this]() { updateToBottomLengths(); });
+            this, [this]{ updateToBottomLengths(); });
     addInfoField("Диаметр долота, мм:", "215.9");
     addInfoField("Плотность, г/см3:", "1.0");
+    addInfoField("Угол наклона, град:", "0.0")->setToolTip(
+        "Зенитный угол от вертикали: 0 — вертикальная, 90 — горизонтальная");
+    addInfoField("Коэфф. трения:", "0.25")->setToolTip(
+        "Открытый ствол: 0.25-0.40; обсадная колонна: 0.15-0.25");
+    addInfoField("Обороты вращения, об/мин:", "60.0");
+    addInfoField("Скорость подъёма/спуска, м/мин:", "10.0");
+
+    // Чекбокс — в свободную ячейку второго столбца
+    m_reverseCirculationCheck = new QCheckBox("Обратная промывка", infoGroup);
+    m_reverseCirculationCheck->setToolTip(
+        "При обратной промывке раствор идёт вниз по затрубному пространству,\n"
+        "а вверх — по трубам. Время выхода газа считается по объёму труб.");
+    infoGrid->addWidget(m_reverseCirculationCheck, infoCell / 2, (infoCell % 2) * 2, 1, 2);
+    connect(m_reverseCirculationCheck, &QCheckBox::toggled,
+            this, [this]{ saveReverseCirculation(); saveInfoCsv(); });
 
     for (auto it = m_infoInputs.begin(); it != m_infoInputs.end(); ++it) {
         connect(it.value(), &QLineEdit::editingFinished, this, &MainWindow::saveInfoCsv);
@@ -474,6 +504,8 @@ void MainWindow::setupUI()
 
     auto *constrGroup = new QGroupBox("Конструкция скважины", central);
     auto *constrLayout = new QVBoxLayout(constrGroup);
+    constrLayout->setContentsMargins(6, 6, 6, 6);
+    constrLayout->setSpacing(4);
 
     auto *constrBtnLayout = new QHBoxLayout();
     auto *addConstrBtn = new QPushButton("+ Добавить", constrGroup);
@@ -484,12 +516,36 @@ void MainWindow::setupUI()
 
     m_constructionTable = new QTableWidget(0, 7, constrGroup);
     m_constructionTable->setHorizontalHeaderLabels({"Шифр", "Верх, м", "Низ, м", "Наружный d, мм", "Толщина, мм", "Масса 1 м, кг", "Примечание"});
-    m_constructionTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    // Компактная таблица: колонки не растягиваются, не влезающие ячейки — через прокрутку
+    const QString compactScrollQss = QStringLiteral(
+        "QScrollBar:horizontal{height:10px;background:palette(base);margin:0;}"
+        "QScrollBar::handle:horizontal{background:#8fa8bf;border-radius:4px;min-width:24px;}"
+        "QScrollBar::handle:horizontal:hover{background:#5f7d99;}"
+        "QScrollBar:vertical{width:10px;background:palette(base);margin:0;}"
+        "QScrollBar::handle:vertical{background:#8fa8bf;border-radius:4px;min-height:24px;}"
+        "QScrollBar::handle:vertical:hover{background:#5f7d99;}"
+        "QScrollBar::add-line,QScrollBar::sub-line{width:0;height:0;}"
+        "QScrollBar::add-page,QScrollBar::sub-page{background:none;}");
+    m_constructionTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+    m_constructionTable->horizontalHeader()->setMinimumSectionSize(60);
+    {
+        const int w[7] = {90, 80, 80, 110, 95, 105, 140};
+        for (int c = 0; c < 7; ++c) m_constructionTable->setColumnWidth(c, w[c]);
+    }
+    m_constructionTable->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+    m_constructionTable->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    m_constructionTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    m_constructionTable->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    m_constructionTable->verticalHeader()->setVisible(false);
+    m_constructionTable->verticalHeader()->setDefaultSectionSize(24);
+    m_constructionTable->setMaximumHeight(150);   // ~4 строки, дальше — прокрутка
+    m_constructionTable->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
+    m_constructionTable->setStyleSheet(compactScrollQss);
 
     constrLayout->addLayout(constrBtnLayout);
     constrLayout->addWidget(m_constructionTable);
 
-    topLayout->addWidget(infoGroup, 1);
+    topLayout->addWidget(infoGroup, 3);
     topLayout->addWidget(constrGroup, 2);
 
     auto *bottomLayout = new QHBoxLayout();
@@ -507,6 +563,9 @@ void MainWindow::setupUI()
     m_knbkTable = new QTableWidget(0, 9, knbkGroup);
     m_knbkTable->setHorizontalHeaderLabels(KNBK_CSV_HEADER);
     m_knbkTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+    m_knbkTable->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+    m_knbkTable->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    m_knbkTable->setStyleSheet(compactScrollQss);
     {
         QSettings colWidths;
         colWidths.beginGroup("KNBKTableGeometry");
@@ -533,8 +592,12 @@ void MainWindow::setupUI()
     auto *resLayout = new QVBoxLayout(resGroup);
 
     auto *resGrid = new QGridLayout();
+    resGrid->setHorizontalSpacing(6);
+    resGrid->setVerticalSpacing(4);
     resGrid->setColumnStretch(0, 0);
     resGrid->setColumnStretch(1, 1);
+    resGrid->setColumnStretch(2, 0);
+    resGrid->setColumnStretch(3, 1);
 
     QStringList resLabels = {
         "Вес инструмента в БР с тальблоком, т:",
@@ -545,20 +608,36 @@ void MainWindow::setupUI()
         "Объем трубного пространства, куб.м:",
         "Объем затрубного пространства, куб.м:",
         "Время выхода газа, мин:",
-        "Полное время цикла, мин:"
+        "Полное время цикла, мин:",
+        "Вес на крюке (статика, наклон), т:",
+        "Вес на крюке (подъём, наклон), т:",
+        "Вес на крюке (спуск, наклон), т:",
+        "Вес на крюке (вращение), т:",
+        "Вес на крюке (вращение+подъём), т:",
+        "Вес на крюке (вращение+спуск), т:",
+        "Момент вращения, кН·м:",
+        "Мощность вращения, кВт:"
     };
 
-    int row = 0;
-    for (const auto &label : resLabels) {
+    // Результаты в два столбца — первый экран помещается по высоте
+#if QT_VERSION >= QT_VERSION_CHECK(5, 11, 0)
+    const int resMinW = qMax(90, resGroup->fontMetrics().horizontalAdvance(QLatin1String("00000000")) + 22);
+#else
+    const int resMinW = qMax(90, resGroup->fontMetrics().width(QLatin1String("00000000")) + 22);
+#endif
+    const int resHalf = (resLabels.size() + 1) / 2;
+    for (int i = 0; i < resLabels.size(); ++i) {
+        const QString &label = resLabels.at(i);
         auto *lbl = new QLabel(label, resGroup);
         auto *le = new QLineEdit();
         le->setReadOnly(true);
-        le->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-        le->setMinimumWidth(150);
+        le->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        le->setMinimumWidth(resMinW);
         m_resultOutputs[label] = le;
-        resGrid->addWidget(lbl, row, 0);
-        resGrid->addWidget(le, row, 1);
-        row++;
+        const int r = (i < resHalf) ? i : (i - resHalf);
+        const int c = (i < resHalf) ? 0 : 2;
+        resGrid->addWidget(lbl, r, c);
+        resGrid->addWidget(le, r, c + 1);
     }
 
     auto *calcBtn = new QPushButton("Рассчитать", resGroup);
@@ -569,11 +648,11 @@ void MainWindow::setupUI()
     resLayout->addStretch();
     resLayout->addWidget(calcBtn, 0, Qt::AlignRight);
 
-    bottomLayout->addWidget(knbkGroup, 2);
+    bottomLayout->addWidget(knbkGroup, 1);
     bottomLayout->addWidget(resGroup, 1);
 
-    mainLayout->addLayout(topLayout, 1);
-    mainLayout->addLayout(bottomLayout, 2);
+    mainLayout->addLayout(topLayout, 0);
+    mainLayout->addLayout(bottomLayout, 1);
 
     connect(addConstrBtn, &QPushButton::clicked, this, &MainWindow::addConstructionRow);
     connect(delConstrBtn, &QPushButton::clicked, this, &MainWindow::removeConstructionRow);
@@ -1421,8 +1500,8 @@ void MainWindow::calculate()
             m_resultOutputs[key]->setText(QString::number(val, 'f', 2));
     };
 
-    setRes("Вес инструмента в растворе с таль блока, т:", weight_in_mud_t + weight_travel_block);
-    setRes("Вес инструмента в р-ре с квадратом, т:", weight_in_mud_t + weight_square);
+    setRes("Вес инструмента в БР с тальблоком, т:", weight_in_mud_t + weight_travel_block);
+    setRes("Вес инструмента в БР с квадратом, т:", weight_in_mud_t + weight_square);
     setRes("Вес инструмента в воздухе, т:", total_weight_air_t);
     setRes("Объем инструмента, куб.м:", total_volume_tool_m3);
     setRes("Объем скважины до гл. спуска, куб.м:", v_well);
@@ -1430,6 +1509,84 @@ void MainWindow::calculate()
     setRes("Объем затрубного пространства, куб.м:", v_annulus);
     setRes("Время выхода газа, мин:", time_gas_min);
     setRes("Полное время цикла, мин:", full_cycle_time_min);
+
+    // ================= НАКЛОННАЯ СКВАЖИНА + ВРАЩЕНИЕ =================
+    // Soft-string: прямой ствол, постоянный зенитный угол от вертикали.
+    // При 0 град результаты совпадают с обычным (вертикальным) расчётом.
+    {
+        const double angle_deg = std::max(0.0, std::min(90.0, getInfoVal("Угол наклона, град:")));
+        const double mu        = std::max(0.0, getInfoVal("Коэфф. трения:"));
+        const double rpm       = std::max(0.0, getInfoVal("Обороты вращения, об/мин:"));
+        const double v_ax_mmin = std::max(0.0, getInfoVal("Скорость подъёма/спуска, м/мин:"));
+
+        const double ang = angle_deg * M_PI / 180.0;
+        const double W   = weight_in_mud_t;      // вес колонны в растворе, т
+        const double Nax = W * std::cos(ang);    // осевая составляющая, т
+        const double Nrm = W * std::sin(ang);    // прижим к стенке, т
+        const double Ffr = mu * Nrm;             // полная сила трения, т
+
+        // Два варианта нагрузки: с тальблоком (_tb) и с квадратом (_kv)
+        const double hook_static_tb = Nax + weight_travel_block;
+        const double hook_static_kv = Nax + weight_square;
+        const double hook_up_tb     = Nax + Ffr + weight_travel_block;
+        const double hook_up_kv     = Nax + Ffr + weight_square;
+        const double hook_down_tb   = std::max(0.0, Nax - Ffr) + weight_travel_block;
+        const double hook_down_kv   = std::max(0.0, Nax - Ffr) + weight_square;
+
+        // Средневзвешенный наружный диаметр КНБК (по длинам элементов), м
+        double od_len_sum = 0.0, len_sum = 0.0;
+        for (int r = 0; r < m_knbkTable->rowCount(); ++r) {
+            QTableWidgetItem *itL = m_knbkTable->item(r, 1);
+            QTableWidgetItem *itD = m_knbkTable->item(r, 2);
+            if (!itL || !itD) continue;
+            QString tl = itL->text(); tl.replace(",", ".");
+            QString td = itD->text(); td.replace(",", ".");
+            const double len = tl.toDouble();
+            const double od  = td.toDouble() / 1000.0;
+            if (len > 0 && od > 0) { od_len_sum += od * len; len_sum += len; }
+        }
+        const double od_avg = (len_sum > 0) ? od_len_sum / len_sum : 0.0;
+
+        // Вращение разворачивает вектор трения по окружной скорости:
+        // осевая доля трения k = v_ax / sqrt(v_ax^2 + v_t^2)
+        const double v_t   = M_PI * od_avg * rpm / 60.0;  // окружная, м/с
+        const double v_ax  = v_ax_mmin / 60.0;            // осевая, м/с
+        const double v_tot = std::sqrt(v_ax * v_ax + v_t * v_t);
+        const double k_ax  = (rpm > 0.0 && v_tot > 1e-9) ? (v_ax / v_tot) : 1.0;
+
+        const double hook_rot_tb      = Nax + weight_travel_block;
+        const double hook_rot_kv      = Nax + weight_square;
+        const double hook_rot_up_tb   = Nax + Ffr * k_ax + weight_travel_block;
+        const double hook_rot_up_kv   = Nax + Ffr * k_ax + weight_square;
+        const double hook_rot_down_tb = std::max(0.0, Nax - Ffr * k_ax) + weight_travel_block;
+        const double hook_rot_down_kv = std::max(0.0, Nax - Ffr * k_ax) + weight_square;
+
+        // Момент: T = mu * N * (D/2); т->Н: *1000*9.81; Н·м->кН·м: /1000
+        const double torque_kNm = mu * Nrm * 9.81 * (od_avg / 2.0);
+        const double power_kW   = torque_kNm * (2.0 * M_PI * rpm / 60.0);
+
+        // Вывод парой: «с тальблоком / с квадратом»
+        auto setResPair = [&](const QString &key, double tb, double kv) {
+            auto *le = m_resultOutputs.value(key, nullptr);
+            if (!le) return;
+            le->setText(QString("%1 / %2").arg(tb, 0, 'f', 2).arg(kv, 0, 'f', 2));
+            le->setToolTip("Слева — с весом тальблока, справа — с весом квадрата");
+#if QT_VERSION >= QT_VERSION_CHECK(5, 11, 0)
+            const int need = le->fontMetrics().horizontalAdvance(QStringLiteral("0000.00 / 0000.00")) + 24;
+#else
+            const int need = le->fontMetrics().width(QStringLiteral("0000.00 / 0000.00")) + 24;
+#endif
+            if (le->minimumWidth() < need) le->setMinimumWidth(need);
+        };
+        setResPair("Вес на крюке (статика, наклон), т:", hook_static_tb, hook_static_kv);
+        setResPair("Вес на крюке (подъём, наклон), т:", hook_up_tb, hook_up_kv);
+        setResPair("Вес на крюке (спуск, наклон), т:", hook_down_tb, hook_down_kv);
+        setResPair("Вес на крюке (вращение), т:", hook_rot_tb, hook_rot_kv);
+        setResPair("Вес на крюке (вращение+подъём), т:", hook_rot_up_tb, hook_rot_up_kv);
+        setResPair("Вес на крюке (вращение+спуск), т:", hook_rot_down_tb, hook_rot_down_kv);
+        setRes("Момент вращения, кН·м:", torque_kNm);
+        setRes("Мощность вращения, кВт:", power_kW);
+    }
 
     statusBar()->showMessage(reverse
         ? "Расчёт выполнен (обратная промывка)"
